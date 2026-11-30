@@ -1,64 +1,293 @@
 {
-  "n_transactions": 50000,
-  "n_fraud": 492,
-  "fraud_rate_pct": 0.984,
-  "results": [
+  "protocol": {
+    "split": "60% train / 20% validation / 20% untouched test",
+    "stratified": true,
+    "seed": 42,
+    "preprocessing": "StandardScaler fitted within training-only pipelines",
+    "smote": "Training rows only",
+    "model_selection": "Highest validation PR-AUC",
+    "threshold_selection": "Maximize validation recall with precision >= 85%",
+    "threshold_selected_on": "Validation only",
+    "test_usage": "Final reporting only; not used for model or threshold selection"
+  },
+  "dataset": {
+    "rows": 50000,
+    "fraud": 492,
+    "fraud_rate_pct": 0.984,
+    "train_rows": 30000,
+    "validation_rows": 10000,
+    "test_rows": 10000,
+    "train_fraud": 295,
+    "validation_fraud": 99,
+    "test_fraud": 98
+  },
+  "selected_model": "Logistic Regression (class-weighted)",
+  "selected_model_validation": {
+    "threshold": 0.5,
+    "precision": 0.304635761589404,
+    "recall": 0.9292929292929293,
+    "f1": 0.45885286783042395,
+    "roc_auc": 0.9867761546379867,
+    "pr_auc": 0.9033560606582934,
+    "tp": 92,
+    "fp": 210,
+    "tn": 9691,
+    "fn": 7,
+    "n": 10000,
+    "fraud": 99
+  },
+  "threshold": 0.9305438310241,
+  "validation_at_threshold": {
+    "threshold": 0.9305438310241,
+    "precision": 0.8529411764705882,
+    "recall": 0.8787878787878788,
+    "f1": 0.8656716417910447,
+    "roc_auc": 0.9867761546379867,
+    "pr_auc": 0.9033560606582934,
+    "tp": 87,
+    "fp": 15,
+    "tn": 9886,
+    "fn": 12,
+    "n": 10000,
+    "fraud": 99
+  },
+  "final_test": {
+    "threshold": 0.9305438310241,
+    "precision": 0.8118811881188119,
+    "recall": 0.8367346938775511,
+    "f1": 0.8241206030150754,
+    "roc_auc": 0.9838632888016852,
+    "pr_auc": 0.8325513921005808,
+    "tp": 82,
+    "fp": 19,
+    "tn": 9883,
+    "fn": 16,
+    "n": 10000,
+    "fraud": 98
+  },
+  "model_comparison": [
     {
       "model": "Logistic Regression (class-weighted)",
-      "Precision": 0.2937,
-      "Recall": 0.9189,
-      "F1": 0.4452,
-      "ROC_AUC": 0.9862,
-      "PR_AUC": 0.8586
+      "validation": {
+        "threshold": 0.5,
+        "precision": 0.304635761589404,
+        "recall": 0.9292929292929293,
+        "f1": 0.45885286783042395,
+        "roc_auc": 0.9867761546379867,
+        "pr_auc": 0.9033560606582934,
+        "tp": 92,
+        "fp": 210,
+        "tn": 9691,
+        "fn": 7,
+        "n": 10000,
+        "fraud": 99
+      },
+      "test_at_0_5": {
+        "threshold": 0.5,
+        "precision": 0.3191489361702128,
+        "recall": 0.9183673469387755,
+        "f1": 0.47368421052631576,
+        "roc_auc": 0.9838632888016852,
+        "pr_auc": 0.8325513921005808,
+        "tp": 90,
+        "fp": 192,
+        "tn": 9710,
+        "fn": 8,
+        "n": 10000,
+        "fraud": 98
+      },
+      "selected": true
     },
     {
       "model": "Logistic Regression + SMOTE",
-      "Precision": 0.27,
-      "Recall": 0.9122,
-      "F1": 0.4167,
-      "ROC_AUC": 0.9845,
-      "PR_AUC": 0.8501
+      "validation": {
+        "threshold": 0.5,
+        "precision": 0.26571428571428574,
+        "recall": 0.9393939393939394,
+        "f1": 0.4142538975501114,
+        "roc_auc": 0.9856121052969856,
+        "pr_auc": 0.9028016862702752,
+        "tp": 93,
+        "fp": 257,
+        "tn": 9644,
+        "fn": 6,
+        "n": 10000,
+        "fraud": 99
+      },
+      "test_at_0_5": {
+        "threshold": 0.5,
+        "precision": 0.2803738317757009,
+        "recall": 0.9183673469387755,
+        "f1": 0.4295942720763723,
+        "roc_auc": 0.9818692574990004,
+        "pr_auc": 0.8338612273943573,
+        "tp": 90,
+        "fp": 231,
+        "tn": 9671,
+        "fn": 8,
+        "n": 10000,
+        "fraud": 98
+      },
+      "selected": false
     },
     {
       "model": "Random Forest",
-      "Precision": 0.959,
-      "Recall": 0.7905,
-      "F1": 0.8667,
-      "ROC_AUC": 0.9821,
-      "PR_AUC": 0.8853
+      "validation": {
+        "threshold": 0.5,
+        "precision": 0.9761904761904762,
+        "recall": 0.8282828282828283,
+        "f1": 0.8961748633879781,
+        "roc_auc": 0.9887390213619888,
+        "pr_auc": 0.8971053229084911,
+        "tp": 82,
+        "fp": 2,
+        "tn": 9899,
+        "fn": 17,
+        "n": 10000,
+        "fraud": 99
+      },
+      "test_at_0_5": {
+        "threshold": 0.5,
+        "precision": 0.948051948051948,
+        "recall": 0.7448979591836735,
+        "f1": 0.8342857142857143,
+        "roc_auc": 0.9837870312738305,
+        "pr_auc": 0.8697799493120676,
+        "tp": 73,
+        "fp": 4,
+        "tn": 9898,
+        "fn": 25,
+        "n": 10000,
+        "fraud": 98
+      },
+      "selected": false
     },
     {
       "model": "XGBoost",
-      "Precision": 0.968,
-      "Recall": 0.8176,
-      "F1": 0.8864,
-      "ROC_AUC": 0.985,
-      "PR_AUC": 0.8844
+      "validation": {
+        "threshold": 0.5,
+        "precision": 0.9878048780487805,
+        "recall": 0.8181818181818182,
+        "f1": 0.8950276243093923,
+        "roc_auc": 0.9829738655109831,
+        "pr_auc": 0.8898100092921655,
+        "tp": 81,
+        "fp": 1,
+        "tn": 9900,
+        "fn": 18,
+        "n": 10000,
+        "fraud": 99
+      },
+      "test_at_0_5": {
+        "threshold": 0.5,
+        "precision": 0.9863013698630136,
+        "recall": 0.7346938775510204,
+        "f1": 0.8421052631578947,
+        "roc_auc": 0.9865642479977246,
+        "pr_auc": 0.872193122897134,
+        "tp": 72,
+        "fp": 1,
+        "tn": 9901,
+        "fn": 26,
+        "n": 10000,
+        "fraud": 98
+      },
+      "selected": false
     },
     {
-      "model": "Autoencoder (anomaly detection, unsupervised)",
-      "Precision": 0.4364,
-      "Recall": 0.8108,
-      "F1": 0.5674,
-      "ROC_AUC": null,
-      "PR_AUC": null
+      "model": "Autoencoder (unsupervised)",
+      "validation": {
+        "threshold": 1.0,
+        "precision": 0.4444444444444444,
+        "recall": 0.8080808080808081,
+        "f1": 0.5734767025089605,
+        "roc_auc": 0.9296010299949297,
+        "pr_auc": 0.5835958339006193,
+        "tp": 80,
+        "fp": 100,
+        "tn": 9801,
+        "fn": 19,
+        "n": 10000,
+        "fraud": 99
+      },
+      "test_at_0_5": {
+        "threshold": 1.0,
+        "precision": 0.477124183006536,
+        "recall": 0.7448979591836735,
+        "f1": 0.5816733067729084,
+        "roc_auc": 0.9348472170124361,
+        "pr_auc": 0.563598462249046,
+        "tp": 73,
+        "fp": 80,
+        "tn": 9822,
+        "fn": 25,
+        "n": 10000,
+        "fraud": 98
+      },
+      "selected": false
     }
   ],
-  "best_supervised_model": "Random Forest",
-  "chosen_threshold": 0.116,
-  "chosen_precision": 0.851,
-  "chosen_recall": 0.851,
-  "avg_fraud_amount": 122.21,
-  "estimated_savings_test_set": 15398.63,
-  "top_features": {
-    "V14": 0.1861,
-    "V10": 0.1229,
-    "V17": 0.1089,
-    "V4": 0.1013,
-    "V11": 0.0841,
-    "V12": 0.0806,
-    "V3": 0.0525,
-    "V16": 0.0333
-  },
-  "autoencoder_threshold": 1.1518
+  "autoencoder_threshold": 1.9796212731906808,
+  "limitations": [
+    "The 50,000-row repository sample contains all 492 fraud cases and has 0.984% fraud prevalence, above the original population rate.",
+    "Precision and alert volume will differ at population prevalence.",
+    "V1-V28 are anonymized PCA components.",
+    "Offline test performance is not evidence of production performance or realized savings."
+  ],
+  "explainability": {
+    "method": "Absolute model coefficients",
+    "model": "Logistic Regression (class-weighted)",
+    "sample_size": 500,
+    "features": [
+      {
+        "feature": "Amount",
+        "coefficient_magnitude": 1.8215635316835015
+      },
+      {
+        "feature": "V14",
+        "coefficient_magnitude": 1.539885329020979
+      },
+      {
+        "feature": "V12",
+        "coefficient_magnitude": 1.4426135875466994
+      },
+      {
+        "feature": "V1",
+        "coefficient_magnitude": 1.319652338424936
+      },
+      {
+        "feature": "V4",
+        "coefficient_magnitude": 1.1976910084436025
+      },
+      {
+        "feature": "V2",
+        "coefficient_magnitude": 0.9014446268827022
+      },
+      {
+        "feature": "V7",
+        "coefficient_magnitude": 0.8698849510264806
+      },
+      {
+        "feature": "V5",
+        "coefficient_magnitude": 0.8676969190413637
+      },
+      {
+        "feature": "V10",
+        "coefficient_magnitude": 0.8302674404216779
+      },
+      {
+        "feature": "V17",
+        "coefficient_magnitude": 0.8193929312539565
+      },
+      {
+        "feature": "V11",
+        "coefficient_magnitude": 0.7382380704675906
+      },
+      {
+        "feature": "V6",
+        "coefficient_magnitude": 0.73799821522667
+      }
+    ],
+    "caveat": "Global associations, not causation. V1-V28 are anonymized PCA components. Selected model is not tree-based; TreeExplainer was not used."
+  }
 }

@@ -1,0 +1,56 @@
+{
+  "method": "Absolute model coefficients",
+  "model": "Logistic Regression (class-weighted)",
+  "sample_size": 500,
+  "features": [
+    {
+      "feature": "Amount",
+      "coefficient_magnitude": 1.8215635316835015
+    },
+    {
+      "feature": "V14",
+      "coefficient_magnitude": 1.539885329020979
+    },
+    {
+      "feature": "V12",
+      "coefficient_magnitude": 1.4426135875466994
+    },
+    {
+      "feature": "V1",
+      "coefficient_magnitude": 1.319652338424936
+    },
+    {
+      "feature": "V4",
+      "coefficient_magnitude": 1.1976910084436025
+    },
+    {
+      "feature": "V2",
+      "coefficient_magnitude": 0.9014446268827022
+    },
+    {
+      "feature": "V7",
+      "coefficient_magnitude": 0.8698849510264806
+    },
+    {
+      "feature": "V5",
+      "coefficient_magnitude": 0.8676969190413637
+    },
+    {
+      "feature": "V10",
+      "coefficient_magnitude": 0.8302674404216779
+    },
+    {
+      "feature": "V17",
+      "coefficient_magnitude": 0.8193929312539565
+    },
+    {
+      "feature": "V11",
+      "coefficient_magnitude": 0.7382380704675906
+    },
+    {
+      "feature": "V6",
+      "coefficient_magnitude": 0.73799821522667
+    }
+  ],
+  "caveat": "Global associations, not causation. V1-V28 are anonymized PCA components. Selected model is not tree-based; TreeExplainer was not used."
+}
