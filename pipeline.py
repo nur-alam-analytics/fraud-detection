@@ -83,28 +83,33 @@ def autoencoder_eval(Xtr,ytr,Xv,yv,Xte,yte):
     vs=ve/max(cutoff,1e-12); xs=xe/max(cutoff,1e-12)
     return {"validation":metrics(yv,vs,1),"test":metrics(yte,xs,1),"threshold":cutoff,"v_scores":vs,"t_scores":xs}
 
-def shap_outputs(name,estimator,Xtest):
+def shap_outputs(name,estimator,Xtrain,Xtest):
     model=estimator.named_steps["model"]; prep=estimator.named_steps["prep"]
-    Xt=prep.transform(Xtest); names=prep.get_feature_names_out()
-    rng=np.random.default_rng(SEED); idx=rng.choice(len(Xtest),min(500,len(Xtest)),replace=False); sample=Xt[idx]
-    info={"method":"SHAP TreeExplainer" if hasattr(model,"feature_importances_") else "Absolute model coefficients","model":name,"sample_size":len(idx),"features":[],"caveat":"Global associations, not causation. V1-V28 are anonymized PCA components."}
+    Xt=prep.transform(Xtest); Xb=prep.transform(Xtrain); names=prep.get_feature_names_out()
+    rng=np.random.default_rng(SEED)
+    idx=rng.choice(len(Xtest),min(500,len(Xtest)),replace=False)
+    bg_idx=rng.choice(len(Xtrain),min(200,len(Xtrain)),replace=False)
+    sample=Xt[idx]; background=Xb[bg_idx]
     if hasattr(model,"feature_importances_"):
-        vals=shap.TreeExplainer(model).shap_values(sample)
-        if isinstance(vals,list): vals=vals[-1]
-        vals=np.asarray(vals)
-        if vals.ndim==3: vals=vals[:,:,-1]
-        mean=np.abs(vals).mean(axis=0); order=np.argsort(mean)[::-1][:12]
-        info["features"]=[{"feature":str(names[i]),"mean_abs_shap":float(mean[i])} for i in order]
-        plt.figure()
-        shap.summary_plot(vals,sample,feature_names=names,max_display=12,show=False)
-        plt.tight_layout(); plt.savefig(OUT/"shap_summary.png",dpi=160,bbox_inches="tight"); plt.close()
-        plt.figure()
-        shap.summary_plot(vals,sample,feature_names=names,plot_type="bar",max_display=12,show=False)
-        plt.tight_layout(); plt.savefig(OUT/"shap_global_importance.png",dpi=160,bbox_inches="tight"); plt.close()
+        explainer=shap.TreeExplainer(model)
+        method="SHAP TreeExplainer"
     else:
-        coef=np.abs(model.coef_[0]); order=np.argsort(coef)[::-1][:12]
-        info["features"]=[{"feature":str(names[i]),"coefficient_magnitude":float(coef[i])} for i in order]
-        info["caveat"]+=" Selected model is not tree-based; TreeExplainer was not used."
+        explainer=shap.LinearExplainer(model,background)
+        method="SHAP LinearExplainer"
+    vals=explainer.shap_values(sample)
+    if isinstance(vals,list): vals=vals[-1]
+    vals=np.asarray(vals)
+    if vals.ndim==3: vals=vals[:,:,-1]
+    mean=np.abs(vals).mean(axis=0); order=np.argsort(mean)[::-1][:12]
+    info={"method":method,"model":name,"sample_size":len(idx),"background_size":len(bg_idx),
+      "features":[{"feature":str(names[i]),"mean_abs_shap":float(mean[i])} for i in order],
+      "caveat":"Global associations, not causation. V1-V28 are anonymized PCA components. SHAP values explain this fitted model, not the underlying real-world cause of fraud."}
+    plt.figure()
+    shap.summary_plot(vals,sample,feature_names=names,max_display=12,show=False)
+    plt.tight_layout(); plt.savefig(OUT/"shap_summary.png",dpi=160,bbox_inches="tight"); plt.close()
+    plt.figure()
+    shap.summary_plot(vals,sample,feature_names=names,plot_type="bar",max_display=12,show=False)
+    plt.tight_layout(); plt.savefig(OUT/"shap_global_importance.png",dpi=160,bbox_inches="tight"); plt.close()
     (OUT/"explainability.json").write_text(json.dumps(info,indent=2))
     return info
 
@@ -166,7 +171,7 @@ def run_pipeline(data=None):
     plt.hist(ae_scores[labels==1],bins=50,alpha=.6,density=True,label="Fraud validation"); plt.axvline(1,ls="--",c="black",label="Validation cutoff")
     plt.title("Autoencoder Validation Anomaly Scores"); plt.legend(); plt.tight_layout()
     plt.savefig(OUT/"autoencoder_error.png",dpi=160); plt.close()
-    result["explainability"]=shap_outputs(best,fitted[best],Xte)
+    result["explainability"]=shap_outputs(best,fitted[best],Xtr,Xte)
     (OUT/"metrics.json").write_text(json.dumps(result,indent=2))
     print(json.dumps({"selected_model":best,"validation_pr_auc":vm[best]["pr_auc"],"threshold":threshold,"validation":val_final,"final_test":test_final,"split":result["dataset"]},indent=2),flush=True)
     return result
