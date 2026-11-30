@@ -1,56 +1,57 @@
 {
-  "method": "Absolute model coefficients",
+  "method": "SHAP LinearExplainer",
   "model": "Logistic Regression (class-weighted)",
   "sample_size": 500,
+  "background_size": 200,
   "features": [
     {
-      "feature": "Amount",
-      "coefficient_magnitude": 1.8215635316835015
-    },
-    {
-      "feature": "V14",
-      "coefficient_magnitude": 1.539885329020979
-    },
-    {
       "feature": "V12",
-      "coefficient_magnitude": 1.4426135875466994
+      "mean_abs_shap": 0.9849608030564477
     },
     {
       "feature": "V1",
-      "coefficient_magnitude": 1.319652338424936
+      "mean_abs_shap": 0.8960309262262184
     },
     {
       "feature": "V4",
-      "coefficient_magnitude": 1.1976910084436025
+      "mean_abs_shap": 0.8884558674621749
     },
     {
-      "feature": "V2",
-      "coefficient_magnitude": 0.9014446268827022
+      "feature": "Amount",
+      "mean_abs_shap": 0.8731761236931096
     },
     {
-      "feature": "V7",
-      "coefficient_magnitude": 0.8698849510264806
-    },
-    {
-      "feature": "V5",
-      "coefficient_magnitude": 0.8676969190413637
-    },
-    {
-      "feature": "V10",
-      "coefficient_magnitude": 0.8302674404216779
-    },
-    {
-      "feature": "V17",
-      "coefficient_magnitude": 0.8193929312539565
+      "feature": "V14",
+      "mean_abs_shap": 0.8608047768884162
     },
     {
       "feature": "V11",
-      "coefficient_magnitude": 0.7382380704675906
+      "mean_abs_shap": 0.5861259300434613
+    },
+    {
+      "feature": "V5",
+      "mean_abs_shap": 0.5648819791195444
+    },
+    {
+      "feature": "V2",
+      "mean_abs_shap": 0.5419096848145809
+    },
+    {
+      "feature": "V16",
+      "mean_abs_shap": 0.5243524925975207
     },
     {
       "feature": "V6",
-      "coefficient_magnitude": 0.73799821522667
+      "mean_abs_shap": 0.5181649509289091
+    },
+    {
+      "feature": "V22",
+      "mean_abs_shap": 0.504764745289796
+    },
+    {
+      "feature": "V7",
+      "mean_abs_shap": 0.49113069889172045
     }
   ],
-  "caveat": "Global associations, not causation. V1-V28 are anonymized PCA components. Selected model is not tree-based; TreeExplainer was not used."
+  "caveat": "Global associations, not causation. V1-V28 are anonymized PCA components. SHAP values explain this fitted model, not the underlying real-world cause of fraud."
 }
