@@ -1,295 +1,174 @@
-"""
-Credit Card Fraud Detection — Imbalanced Classification & Anomaly Detection
-Pipeline script — produces the metrics and figures referenced in the README
-and mirrors the notebook exactly (deterministic, random_state=42 throughout).
-"""
-import json
-import warnings
+"""Leakage-safe fraud model evaluation: train/validation/test, frozen test, SHAP."""
+import json, warnings
 from pathlib import Path
-
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+import shap
 from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import Pipeline as ImbPipeline
+from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    average_precision_score,
-    confusion_matrix,
-    f1_score,
-    precision_recall_curve,
-    precision_score,
-    recall_score,
-    roc_auc_score,
-)
+from sklearn.metrics import average_precision_score, confusion_matrix, f1_score, precision_recall_curve, precision_score, recall_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPRegressor
+from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 
-warnings.filterwarnings("ignore")
-sns.set_style("whitegrid")
+warnings.filterwarnings("ignore", category=UserWarning)
+sns.set_theme(style="whitegrid")
+ROOT=Path(__file__).resolve().parent
+OUT=ROOT/"outputs"
+DATA=ROOT/"data"/"creditcard.csv"
+SEED=42
+FEATURES=[f"V{i}" for i in range(1,29)]+["Amount","Hour"]
 
-DATA_DIR = Path(__file__).parent / "data"
-OUT_DIR = Path(__file__).parent / "outputs"
-OUT_DIR.mkdir(exist_ok=True)
+def load_data(path=DATA):
+    d=pd.read_csv(path)
+    required=set(FEATURES[:-1]+["Time","Class"])
+    missing=sorted(required-set(d.columns))
+    if missing: raise ValueError(f"Missing columns: {missing}")
+    if d.isna().any().any(): raise ValueError("Missing values found.")
+    if set(d.Class.unique())!={0,1}: raise ValueError("Class must contain both 0 and 1.")
+    d=d.copy()
+    d["Hour"]=((d["Time"]//3600)%24).astype(float)
+    return d
 
-RANDOM_STATE = 42
+def metrics(y,p,t=.5):
+    y=np.asarray(y,dtype=int); p=np.asarray(p,dtype=float); pred=(p>=t).astype(int)
+    return {"threshold":float(t),"precision":float(precision_score(y,pred,zero_division=0)),
+      "recall":float(recall_score(y,pred,zero_division=0)),"f1":float(f1_score(y,pred,zero_division=0)),
+      "roc_auc":float(roc_auc_score(y,p)),"pr_auc":float(average_precision_score(y,p)),
+      "tp":int(((y==1)&(pred==1)).sum()),"fp":int(((y==0)&(pred==1)).sum()),
+      "tn":int(((y==0)&(pred==0)).sum()),"fn":int(((y==1)&(pred==0)).sum()),
+      "n":int(len(y)),"fraud":int(y.sum())}
 
-# ---------------------------------------------------------------------------
-# 1. Load
-# ---------------------------------------------------------------------------
-df = pd.read_csv(DATA_DIR / "creditcard.csv")
+def preprocessor():
+    return ColumnTransformer([("scale",StandardScaler(),FEATURES)],remainder="drop",verbose_feature_names_out=False)
 
-# ---------------------------------------------------------------------------
-# 2. Data quality
-# ---------------------------------------------------------------------------
-assert df.isna().sum().sum() == 0, "Unexpected missing values"
-assert df.duplicated().sum() >= 0  # duplicates are legitimate here (repeat small charges)
-
-fraud_rate = df["Class"].mean()
-
-# ---------------------------------------------------------------------------
-# 3. Feature engineering
-# ---------------------------------------------------------------------------
-df["Hour"] = (df["Time"] // 3600) % 24
-scaler = StandardScaler()
-df["Amount_scaled"] = scaler.fit_transform(df[["Amount"]])
-
-FEATURES = [c for c in df.columns if c.startswith("V")] + ["Amount_scaled", "Hour"]
-TARGET = "Class"
-
-X = df[FEATURES]
-y = df[TARGET]
-
-# ---------------------------------------------------------------------------
-# 4. Train / test split — stratified (preserve the (small) fraud proportion
-#    in both splits; a random split without stratify risks a test set with
-#    very few or zero fraud cases)
-# ---------------------------------------------------------------------------
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.3, random_state=RANDOM_STATE, stratify=y
-)
-
-# ---------------------------------------------------------------------------
-# 5. Baseline — Logistic Regression with class_weight='balanced'
-# ---------------------------------------------------------------------------
-log_reg = LogisticRegression(class_weight="balanced", max_iter=2000, random_state=RANDOM_STATE)
-log_reg.fit(X_train, y_train)
-lr_probs = log_reg.predict_proba(X_test)[:, 1]
-
-# ---------------------------------------------------------------------------
-# 5b. Logistic Regression + SMOTE (oversampling comparison)
-# ---------------------------------------------------------------------------
-smote = SMOTE(random_state=RANDOM_STATE)
-X_train_sm, y_train_sm = smote.fit_resample(X_train, y_train)
-log_reg_smote = LogisticRegression(max_iter=2000, random_state=RANDOM_STATE)
-log_reg_smote.fit(X_train_sm, y_train_sm)
-lr_smote_probs = log_reg_smote.predict_proba(X_test)[:, 1]
-
-# ---------------------------------------------------------------------------
-# 6. Random Forest
-# ---------------------------------------------------------------------------
-rf = RandomForestClassifier(
-    n_estimators=300, max_depth=12, class_weight="balanced_subsample",
-    random_state=RANDOM_STATE, n_jobs=-1,
-)
-rf.fit(X_train, y_train)
-rf_probs = rf.predict_proba(X_test)[:, 1]
-
-# ---------------------------------------------------------------------------
-# 7. XGBoost with scale_pos_weight tuned to the class imbalance
-# ---------------------------------------------------------------------------
-scale_pos_weight = (y_train == 0).sum() / (y_train == 1).sum()
-xgb = XGBClassifier(
-    n_estimators=300, max_depth=5, learning_rate=0.08,
-    subsample=0.85, colsample_bytree=0.85,
-    scale_pos_weight=scale_pos_weight,
-    eval_metric="aucpr", random_state=RANDOM_STATE, n_jobs=-1,
-)
-xgb.fit(X_train, y_train)
-xgb_probs = xgb.predict_proba(X_test)[:, 1]
-
-# ---------------------------------------------------------------------------
-# 8. Autoencoder-style anomaly detection (unsupervised) — trained ONLY on
-#    legitimate transactions; flags high reconstruction error as anomalous.
-#    Implemented with a bottleneck MLPRegressor (encoder-decoder) to keep
-#    the dependency footprint light (no TensorFlow needed for this repo).
-# ---------------------------------------------------------------------------
-X_train_legit = X_train[y_train == 0]
-autoencoder = MLPRegressor(
-    hidden_layer_sizes=(20, 8, 20), activation="relu", solver="adam",
-    max_iter=200, random_state=RANDOM_STATE, early_stopping=True,
-)
-autoencoder.fit(X_train_legit, X_train_legit)
-
-recon_test = autoencoder.predict(X_test)
-recon_error = np.mean((X_test.values - recon_test) ** 2, axis=1)
-
-# threshold = 99th percentile of reconstruction error on legit training data
-recon_train_legit = autoencoder.predict(X_train_legit)
-train_error = np.mean((X_train_legit.values - recon_train_legit) ** 2, axis=1)
-ae_threshold = np.percentile(train_error, 99)
-ae_preds = (recon_error > ae_threshold).astype(int)
-
-
-# ---------------------------------------------------------------------------
-# 9. Evaluation
-# ---------------------------------------------------------------------------
-def evaluate_proba(y_true, probs, name, threshold=0.5):
-    preds = (probs >= threshold).astype(int)
+def models():
     return {
-        "model": name,
-        "Precision": round(precision_score(y_true, preds, zero_division=0), 4),
-        "Recall": round(recall_score(y_true, preds, zero_division=0), 4),
-        "F1": round(f1_score(y_true, preds, zero_division=0), 4),
-        "ROC_AUC": round(roc_auc_score(y_true, probs), 4),
-        "PR_AUC": round(average_precision_score(y_true, probs), 4),
+      "Logistic Regression (class-weighted)":Pipeline([("prep",preprocessor()),("model",LogisticRegression(class_weight="balanced",max_iter=3000,random_state=SEED))]),
+      "Logistic Regression + SMOTE":ImbPipeline([("prep",preprocessor()),("smote",SMOTE(random_state=SEED,k_neighbors=5)),("model",LogisticRegression(max_iter=3000,random_state=SEED))]),
+      "Random Forest":Pipeline([("prep",preprocessor()),("model",RandomForestClassifier(n_estimators=350,max_depth=12,min_samples_leaf=2,class_weight="balanced_subsample",random_state=SEED,n_jobs=-1))]),
+      "XGBoost":Pipeline([("prep",preprocessor()),("model",XGBClassifier(n_estimators=350,max_depth=5,learning_rate=.06,subsample=.85,colsample_bytree=.85,reg_lambda=2,eval_metric="aucpr",tree_method="hist",random_state=SEED,n_jobs=-1))])
     }
 
+def select_threshold(y,p,min_precision=.85):
+    pr,rc,ts=precision_recall_curve(y,p)
+    valid=np.flatnonzero(pr[:-1]>=min_precision)
+    if len(valid):
+        i=valid[np.argmax(rc[:-1][valid])]
+        rule=f"Maximize validation recall with precision >= {min_precision:.0%}"
+    else:
+        f=2*pr[:-1]*rc[:-1]/np.maximum(pr[:-1]+rc[:-1],1e-12)
+        i=int(np.argmax(f)); rule="Fallback: maximize validation F1; precision target unattainable"
+    return float(ts[i]),rule
 
-def evaluate_preds(y_true, preds, name):
-    return {
-        "model": name,
-        "Precision": round(precision_score(y_true, preds, zero_division=0), 4),
-        "Recall": round(recall_score(y_true, preds, zero_division=0), 4),
-        "F1": round(f1_score(y_true, preds, zero_division=0), 4),
-        "ROC_AUC": None,
-        "PR_AUC": None,
-    }
+def autoencoder_eval(Xtr,ytr,Xv,yv,Xte,yte):
+    # Scaler and autoencoder see only legitimate training rows.
+    scaler=StandardScaler()
+    legit=Xtr.loc[np.asarray(ytr)==0]
+    a=scaler.fit_transform(legit); v=scaler.transform(Xv); te=scaler.transform(Xte)
+    ae=MLPRegressor(hidden_layer_sizes=(24,10,24),max_iter=250,early_stopping=True,random_state=SEED)
+    ae.fit(a,a)
+    ve=np.mean((v-ae.predict(v))**2,axis=1)
+    xe=np.mean((te-ae.predict(te))**2,axis=1)
+    cutoff=float(np.quantile(ve[np.asarray(yv)==0],.99))
+    vs=ve/max(cutoff,1e-12); xs=xe/max(cutoff,1e-12)
+    return {"validation":metrics(yv,vs,1),"test":metrics(yte,xs,1),"threshold":cutoff,"v_scores":vs,"t_scores":xs}
 
+def shap_outputs(name,estimator,Xtest):
+    model=estimator.named_steps["model"]; prep=estimator.named_steps["prep"]
+    Xt=prep.transform(Xtest); names=prep.get_feature_names_out()
+    rng=np.random.default_rng(SEED); idx=rng.choice(len(Xtest),min(500,len(Xtest)),replace=False); sample=Xt[idx]
+    info={"method":"SHAP TreeExplainer" if hasattr(model,"feature_importances_") else "Absolute model coefficients","model":name,"sample_size":len(idx),"features":[],"caveat":"Global associations, not causation. V1-V28 are anonymized PCA components."}
+    if hasattr(model,"feature_importances_"):
+        vals=shap.TreeExplainer(model).shap_values(sample)
+        if isinstance(vals,list): vals=vals[-1]
+        vals=np.asarray(vals)
+        if vals.ndim==3: vals=vals[:,:,-1]
+        mean=np.abs(vals).mean(axis=0); order=np.argsort(mean)[::-1][:12]
+        info["features"]=[{"feature":str(names[i]),"mean_abs_shap":float(mean[i])} for i in order]
+        plt.figure()
+        shap.summary_plot(vals,sample,feature_names=names,max_display=12,show=False)
+        plt.tight_layout(); plt.savefig(OUT/"shap_summary.png",dpi=160,bbox_inches="tight"); plt.close()
+        plt.figure()
+        shap.summary_plot(vals,sample,feature_names=names,plot_type="bar",max_display=12,show=False)
+        plt.tight_layout(); plt.savefig(OUT/"shap_global_importance.png",dpi=160,bbox_inches="tight"); plt.close()
+    else:
+        coef=np.abs(model.coef_[0]); order=np.argsort(coef)[::-1][:12]
+        info["features"]=[{"feature":str(names[i]),"coefficient_magnitude":float(coef[i])} for i in order]
+        info["caveat"]+=" Selected model is not tree-based; TreeExplainer was not used."
+    (OUT/"explainability.json").write_text(json.dumps(info,indent=2))
+    return info
 
-results = [
-    evaluate_proba(y_test, lr_probs, "Logistic Regression (class-weighted)"),
-    evaluate_proba(y_test, lr_smote_probs, "Logistic Regression + SMOTE"),
-    evaluate_proba(y_test, rf_probs, "Random Forest"),
-    evaluate_proba(y_test, xgb_probs, "XGBoost"),
-    evaluate_preds(y_test, ae_preds, "Autoencoder (anomaly detection, unsupervised)"),
-]
+def run_pipeline(data=None):
+    OUT.mkdir(exist_ok=True)
+    d=load_data() if data is None else data.copy()
+    if "Hour" not in d: d["Hour"]=((d["Time"]//3600)%24).astype(float)
+    X=d[FEATURES].astype(float); y=d.Class.astype(int)
+    Xtr,Xrem,ytr,yrem=train_test_split(X,y,test_size=.4,stratify=y,random_state=SEED)
+    Xv,Xte,yv,yte=train_test_split(Xrem,yrem,test_size=.5,stratify=yrem,random_state=SEED)
+    fitted={}; vp={}; tp={}; vm={}; tm={}
+    for name,est in models().items():
+        print("Training",name,flush=True); est.fit(Xtr,ytr); fitted[name]=est
+        vp[name]=est.predict_proba(Xv)[:,1]; tp[name]=est.predict_proba(Xte)[:,1]
+        vm[name]=metrics(yv,vp[name],.5); tm[name]=metrics(yte,tp[name],.5)
+    best=max(vm,key=lambda n:vm[n]["pr_auc"])
+    threshold,rule=select_threshold(yv,vp[best],.85)
+    val_final=metrics(yv,vp[best],threshold); test_final=metrics(yte,tp[best],threshold)
+    ae=autoencoder_eval(Xtr,ytr,Xv,yv,Xte,yte)
+    pd.DataFrame({"actual":np.asarray(yv),"probability":vp[best]}).to_csv(OUT/"validation_predictions.csv",index=False)
+    pd.DataFrame({"actual":np.asarray(yte),"probability":tp[best]}).to_csv(OUT/"test_predictions.csv",index=False)
+    comp=[{"model":n,"validation":vm[n],"test_at_0_5":tm[n],"selected":n==best} for n in vm]
+    comp.append({"model":"Autoencoder (unsupervised)","validation":ae["validation"],"test_at_0_5":ae["test"],"selected":False})
+    result={
+      "protocol":{"split":"60% train / 20% validation / 20% untouched test","stratified":True,"seed":SEED,
+        "preprocessing":"StandardScaler fitted within training-only pipelines","smote":"Training rows only",
+        "model_selection":"Highest validation PR-AUC","threshold_selection":rule,"threshold_selected_on":"Validation only",
+        "test_usage":"Final reporting only; not used for model or threshold selection"},
+      "dataset":{"rows":len(d),"fraud":int(y.sum()),"fraud_rate_pct":float(y.mean()*100),
+        "train_rows":len(Xtr),"validation_rows":len(Xv),"test_rows":len(Xte),
+        "train_fraud":int(ytr.sum()),"validation_fraud":int(yv.sum()),"test_fraud":int(yte.sum())},
+      "selected_model":best,"selected_model_validation":vm[best],"threshold":threshold,
+      "validation_at_threshold":val_final,"final_test":test_final,"model_comparison":comp,
+      "autoencoder_threshold":ae["threshold"],
+      "limitations":["The 50,000-row repository sample contains all 492 fraud cases and has 0.984% fraud prevalence, above the original population rate.","Precision and alert volume will differ at population prevalence.","V1-V28 are anonymized PCA components.","Offline test performance is not evidence of production performance or realized savings."]}
+    (OUT/"metrics.json").write_text(json.dumps(result,indent=2))
+    # Validation curves for model selection only.
+    plt.figure(figsize=(8,6))
+    for n,p in vp.items():
+        pr,rc,_=precision_recall_curve(yv,p); plt.plot(rc,pr,label=f"{n} (AP={vm[n]['pr_auc']:.3f})")
+    plt.axhline(.85,ls="--",lw=1,label="85% precision target")
+    plt.xlabel("Recall"); plt.ylabel("Precision"); plt.title("Validation PR Curves"); plt.legend(fontsize=8); plt.tight_layout()
+    plt.savefig(OUT/"pr_curves.png",dpi=160); plt.close()
+    cm=confusion_matrix(yte,tp[best]>=threshold)
+    plt.figure(figsize=(5,4)); sns.heatmap(cm,annot=True,fmt="d",cmap="Blues",xticklabels=["Legitimate","Fraud"],yticklabels=["Legitimate","Fraud"])
+    plt.xlabel("Predicted"); plt.ylabel("Actual"); plt.title(f"Untouched Test Confusion Matrix ({best})"); plt.tight_layout()
+    plt.savefig(OUT/"confusion_matrix.png",dpi=160); plt.close()
+    counts=y.value_counts().sort_index()
+    plt.figure(figsize=(5,4)); plt.bar(["Legitimate","Fraud"],[int(counts.get(0,0)),int(counts.get(1,0))])
+    plt.title(f"Repository Sample Class Balance ({y.mean():.3%} fraud)"); plt.ylabel("Transactions"); plt.tight_layout()
+    plt.savefig(OUT/"class_imbalance.png",dpi=160); plt.close()
+    model=fitted[best].named_steps["model"]
+    imp=model.feature_importances_ if hasattr(model,"feature_importances_") else np.abs(model.coef_[0])
+    s=pd.Series(imp,index=FEATURES).sort_values().tail(12)
+    plt.figure(figsize=(8,5)); s.plot(kind="barh"); plt.title(f"Model Feature Importance ({best})"); plt.tight_layout()
+    plt.savefig(OUT/"feature_importance.png",dpi=160); plt.close()
+    ae_scores=ae["v_scores"]; labels=np.asarray(yv)
+    plt.figure(figsize=(8,5)); plt.hist(ae_scores[labels==0],bins=50,alpha=.6,density=True,label="Legitimate validation")
+    plt.hist(ae_scores[labels==1],bins=50,alpha=.6,density=True,label="Fraud validation"); plt.axvline(1,ls="--",c="black",label="Validation cutoff")
+    plt.title("Autoencoder Validation Anomaly Scores"); plt.legend(); plt.tight_layout()
+    plt.savefig(OUT/"autoencoder_error.png",dpi=160); plt.close()
+    result["explainability"]=shap_outputs(best,fitted[best],Xte)
+    (OUT/"metrics.json").write_text(json.dumps(result,indent=2))
+    print(json.dumps({"selected_model":best,"validation_pr_auc":vm[best]["pr_auc"],"threshold":threshold,"validation":val_final,"final_test":test_final,"split":result["dataset"]},indent=2),flush=True)
+    return result
 
-best_supervised = max(results[:4], key=lambda r: r["PR_AUC"])
-
-# ---------------------------------------------------------------------------
-# 10. Business-driven threshold selection on best supervised model
-# ---------------------------------------------------------------------------
-best_probs = {"Logistic Regression (class-weighted)": lr_probs,
-              "Logistic Regression + SMOTE": lr_smote_probs,
-              "Random Forest": rf_probs,
-              "XGBoost": xgb_probs}[best_supervised["model"]]
-
-precisions, recalls, thresholds = precision_recall_curve(y_test, best_probs)
-# business rule: maximize recall while keeping precision >= 0.85 (tunable)
-valid_idx = np.where(precisions[:-1] >= 0.85)[0]
-if len(valid_idx):
-    chosen_idx = valid_idx[np.argmax(recalls[:-1][valid_idx])]
-    chosen_threshold = float(thresholds[chosen_idx])
-    chosen_precision = float(precisions[chosen_idx])
-    chosen_recall = float(recalls[chosen_idx])
-else:
-    chosen_threshold, chosen_precision, chosen_recall = 0.5, None, None
-
-avg_fraud_amount = df.loc[df["Class"] == 1, "Amount"].mean()
-n_fraud_test = int(y_test.sum())
-caught = int(round(chosen_recall * n_fraud_test)) if chosen_recall else None
-estimated_savings = round(caught * avg_fraud_amount, 2) if caught else None
-
-# ---------------------------------------------------------------------------
-# 11. Feature importance (best supervised model)
-# ---------------------------------------------------------------------------
-best_model = {"Random Forest": rf, "XGBoost": xgb}.get(best_supervised["model"])
-if best_model is not None:
-    importance = pd.Series(best_model.feature_importances_, index=FEATURES).sort_values(ascending=False)
-else:
-    importance = pd.Series(np.abs(log_reg.coef_[0]), index=FEATURES).sort_values(ascending=False)
-
-# ---------------------------------------------------------------------------
-# 12. Save metrics
-# ---------------------------------------------------------------------------
-metrics = {
-    "n_transactions": int(len(df)),
-    "n_fraud": int(df["Class"].sum()),
-    "fraud_rate_pct": round(fraud_rate * 100, 3),
-    "results": results,
-    "best_supervised_model": best_supervised["model"],
-    "chosen_threshold": round(chosen_threshold, 3),
-    "chosen_precision": round(chosen_precision, 3) if chosen_precision else None,
-    "chosen_recall": round(chosen_recall, 3) if chosen_recall else None,
-    "avg_fraud_amount": round(avg_fraud_amount, 2),
-    "estimated_savings_test_set": estimated_savings,
-    "top_features": importance.head(8).round(4).to_dict(),
-    "autoencoder_threshold": round(float(ae_threshold), 4),
-}
-with open(OUT_DIR / "metrics.json", "w") as f:
-    json.dump(metrics, f, indent=2)
-
-print(json.dumps(metrics, indent=2))
-
-# ---------------------------------------------------------------------------
-# 13. Figures
-# ---------------------------------------------------------------------------
-# Class imbalance bar
-fig, ax = plt.subplots(figsize=(5, 4))
-df["Class"].value_counts().plot(kind="bar", ax=ax, color=["#4F46E5", "#DC2626"])
-ax.set_xticklabels(["Legitimate", "Fraud"], rotation=0)
-ax.set_title(f"Class Imbalance ({fraud_rate:.2%} fraud)")
-plt.tight_layout()
-plt.savefig(OUT_DIR / "class_imbalance.png", dpi=140)
-plt.close()
-
-# PR curves comparison
-fig, ax = plt.subplots(figsize=(7, 6))
-for name, probs in best_probs.items() if False else {}.items():
-    pass
-for name, probs in {
-    "Logistic Regression": lr_probs,
-    "LogReg + SMOTE": lr_smote_probs,
-    "Random Forest": rf_probs,
-    "XGBoost": xgb_probs,
-}.items():
-    p, r, _ = precision_recall_curve(y_test, probs)
-    ax.plot(r, p, label=name)
-ax.set_xlabel("Recall")
-ax.set_ylabel("Precision")
-ax.set_title("Precision-Recall Curves (imbalanced classification)")
-ax.legend()
-plt.tight_layout()
-plt.savefig(OUT_DIR / "pr_curves.png", dpi=140)
-plt.close()
-
-# Feature importance
-fig, ax = plt.subplots(figsize=(9, 5))
-importance.head(10).sort_values().plot(kind="barh", ax=ax, color="#4F46E5")
-ax.set_title(f"Top 10 Fraud Indicators ({best_supervised['model']})")
-plt.tight_layout()
-plt.savefig(OUT_DIR / "feature_importance.png", dpi=140)
-plt.close()
-
-# Confusion matrix at chosen threshold
-final_preds = (best_probs >= chosen_threshold).astype(int)
-cm = confusion_matrix(y_test, final_preds)
-fig, ax = plt.subplots(figsize=(5, 4))
-sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", ax=ax,
-            xticklabels=["Legit", "Fraud"], yticklabels=["Legit", "Fraud"])
-ax.set_xlabel("Predicted")
-ax.set_ylabel("Actual")
-ax.set_title(f"Confusion Matrix ({best_supervised['model']} @ threshold {chosen_threshold:.2f})")
-plt.tight_layout()
-plt.savefig(OUT_DIR / "confusion_matrix.png", dpi=140)
-plt.close()
-
-# Autoencoder reconstruction error distribution
-fig, ax = plt.subplots(figsize=(8, 5))
-sns.histplot(recon_error[y_test == 0], bins=60, color="#4F46E5", label="Legitimate", stat="density", alpha=0.6, ax=ax)
-sns.histplot(recon_error[y_test == 1], bins=60, color="#DC2626", label="Fraud", stat="density", alpha=0.6, ax=ax)
-ax.axvline(ae_threshold, color="black", linestyle="--", label="Anomaly threshold (99th pct)")
-ax.set_xlim(0, np.percentile(recon_error, 99.5))
-ax.set_title("Autoencoder Reconstruction Error: Legitimate vs. Fraud")
-ax.legend()
-plt.tight_layout()
-plt.savefig(OUT_DIR / "autoencoder_error.png", dpi=140)
-plt.close()
-
-print("\nSaved figures to", OUT_DIR)
+if __name__=="__main__": run_pipeline()
