@@ -90,9 +90,9 @@ Public anonymized credit card transactions — European cardholders, September 2
 
 > **PR-AUC (Precision-Recall AUC), not accuracy, is the primary metric** — with this level of imbalance, a model predicting "no fraud" for everything scores ~99% accuracy while catching nothing. Random Forest wins on PR-AUC; class-weighted logistic regression alone catches more fraud (92% recall) but at the cost of far more false alarms (only 29% precision) — a real precision/recall tradeoff, not a clear-cut winner, which is exactly why the notebook builds an explicit business-driven threshold rather than defaulting to 0.5.
 
-**Business-tuned operating point:** at a threshold chosen to keep precision ≥ 85%, Random Forest catches **85.1% of fraud at 85.1% precision** — meaning roughly 1 in 7 flagged transactions is a false alarm, and the vast majority of real fraud gets caught.
+**Exploratory threshold diagnostic (not independent validation):** the threshold of 0.116 produces **85.1% precision and 85.1% recall** on the same holdout used to select the threshold. These figures are descriptive only, not an unbiased estimate of a future operating point.
 
-**Estimated business impact:** on the test set alone, this operating point corresponds to an estimated **€15,398.63** in fraud caught.
+**No verified savings claim:** the dataset contains transaction amounts, but no chargeback, recovery or intervention outcomes. Flagged transaction value must not be presented as money saved.
 
 **Top fraud indicators:** `V14`, `V10`, `V17`, and `V4` (anonymized PCA components) are the strongest predictors — consistent with published research on this dataset.
 
@@ -123,7 +123,7 @@ streamlit run app.py
 
 ## Business Recommendations (Summary)
 
-- **Deploy the best-performing supervised model at a business-chosen threshold**, not the default 0.5 — the threshold should reflect the real cost ratio between missed fraud and false alarms, which is a business decision, not a modeling one.
+- **Do not treat the current scores as deployment validation.** The same holdout is used for model selection and threshold selection, and amount scaling is fitted before the split. A rigorous next version must use train/validation/test partitions, fit preprocessing on training data only, choose the model and threshold on validation data, and report once on an untouched test set.
 - **Run the autoencoder as a parallel, complementary signal** — it catches anomalies without needing labeled fraud examples, useful as fraud patterns evolve.
 - **Monitor PR-AUC, not accuracy**, once deployed — accuracy stays high even if the model catches almost no fraud.
 - **Revisit the threshold periodically** as fraud patterns and business cost tolerances shift.
