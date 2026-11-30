@@ -1,147 +1,78 @@
-# Credit Card Fraud Detection — Imbalanced Classification & Anomaly Detection
+# Credit Card Fraud Detection | Leakage-Safe Model Evaluation
 
-[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://python.org)
-[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.5+-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org)
-[![XGBoost](https://img.shields.io/badge/XGBoost-2.0+-006ACC)](https://xgboost.readthedocs.io)
-[![Streamlit](https://img.shields.io/badge/Streamlit-Live%20Demo-FF4B4B?logo=streamlit&logoColor=white)](#live-demo)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://python.org)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-pipelines-F7931E?logo=scikitlearn)](https://scikit-learn.org)
+[![XGBoost](https://img.shields.io/badge/XGBoost-classification-006ACC)](https://xgboost.readthedocs.io)
+[![Streamlit](https://img.shields.io/badge/Streamlit-evaluation%20dashboard-FF4B4B?logo=streamlit)](https://fraud-detection-ywooiuryujcxw7q2ss5hsy.streamlit.app/)
 
-End-to-end fraud detection case study built around the real technical challenge of this problem — extreme class imbalance — using five different modeling approaches, from class-weighted logistic regression to unsupervised autoencoder anomaly detection, plus a live interactive dashboard.
+An end-to-end imbalanced classification case study using a reproducible train/validation/test protocol. The project compares class-weighted Logistic Regression, Logistic Regression with SMOTE, Random Forest and XGBoost, then explains the selected tree model with SHAP.
 
-## Live Demo
+## Live dashboard
 
-🔗 **[Try the live dashboard](https://fraud-detection-ywooiuryujcxw7q2ss5hsy.streamlit.app/)** 
+**[Open the evaluation dashboard](https://fraud-detection-ywooiuryujcxw7q2ss5hsy.streamlit.app/)**
 
-## Overview
+The threshold control changes validation diagnostics only. Final test metrics remain fixed at the threshold selected on validation data.
 
-Payment platforms and card issuers need to flag fraud in real time. The core difficulty isn't modeling accuracy in the usual sense — it's that fraud is **extremely rare**, so a model that predicts "not fraud" every time scores 99%+ accuracy while catching zero fraud. This project is built around techniques for genuinely imbalanced classification, not standard accuracy optimization.
+## Evaluation protocol
 
-The notebook answers six business questions:
+| Stage | Purpose | Rules |
+|---|---|---|
+| Train (60%) | Fit candidate models | Fit preprocessing here; SMOTE only inside the training pipeline |
+| Validation (20%) | Select model and operating threshold | Select by PR-AUC; choose threshold to maximize recall subject to a precision target |
+| Test (20%) | Final evaluation | Evaluate the selected model once at the frozen validation threshold |
 
-1. How rare is fraud in this data, and why does that break naive accuracy metrics?
-2. Does oversampling (SMOTE) or class-weighting handle the imbalance better?
-3. Which supervised model catches the most fraud without drowning investigators in false alarms?
-4. Can an unsupervised autoencoder catch fraud *without ever seeing a labeled fraud example*?
-5. What decision threshold should the business actually use, given asymmetric costs?
-6. What would this model realistically save, in dollar terms?
+All splits are stratified and reproducible with random_state=42. StandardScaler is part of each training pipeline, so it is never fitted on validation or test observations. SMOTE is also contained inside the training pipeline and cannot resample validation or test data.
 
-## Repository Structure
-
-```
-fraud-detection-imbalanced-classification/
-├── app.py                              # Live Streamlit dashboard
-├── pipeline.py                         # Standalone script (metrics/figures)
-├── Fraud_Detection_Analysis.ipynb      # Full analysis notebook (15 modules, executed)
-├── requirements.txt
-├── runtime.txt                         # Pinned Python version for clean cloud deploys
-├── data/
-│   └── creditcard.csv                  # 50,000-row sample (all 492 real fraud cases included)
-├── outputs/                            # Saved figures & metrics.json
-├── LICENSE
-└── README.md
-```
+**Primary metric:** average precision (area under the precision-recall curve). Accuracy is not a useful headline metric for this rare-event problem.
 
 ## Dataset
 
-Public anonymized credit card transactions — European cardholders, September 2013. Features `V1`-`V28` are PCA-transformed (the original transaction details are confidential — a common real-world constraint in financial data). `Amount` and `Time` are the only non-anonymized columns; `Class` is the target (1 = fraud).
+Public anonymized European credit-card transactions from September 2013. The repository includes 50,000 rows containing all 492 fraud cases plus a sample of legitimate transactions. The resulting 0.984% fraud share is higher than the original dataset's approximately 0.17% prevalence. Precision and alert volume therefore should not be extrapolated directly to the original population.
 
-> **Note on sampling:** the original dataset (284,807 transactions, 492 fraud, ~0.17% fraud rate) is ~150MB — over GitHub's 25MB upload limit. This repo ships a **50,000-row sample containing every one of the 492 real fraud cases**, plus a random sample of legitimate transactions (resulting fraud rate: 0.98% — more concentrated than the true population rate, purely a sampling artifact for file size, not a data quality choice). The full dataset is public — see [Kaggle: Credit Card Fraud Detection](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) — and the same code runs unmodified against it.
+Features V1-V28 are anonymized PCA components. Amount and Time are available; Hour is derived from Time.
 
-| Column | Description |
-|---|---|
-| `Time` | Seconds elapsed since the first transaction |
-| `V1`-`V28` | PCA-transformed, anonymized features |
-| `Amount` | Transaction amount (€) |
-| `Class` | 1 = fraud, 0 = legitimate |
+## Results and reproducibility
 
-## Notebook Structure (15 Modules)
+The generated results are stored in:
 
-| Module | Contents |
-|---|---|
-| 1 | Business Understanding |
-| 2 | Data Understanding |
-| 3 | Data Quality Assessment |
-| 4 | The Core Challenge — Class Imbalance |
-| 5 | Exploratory Data Analysis |
-| 6 | Feature Engineering |
-| 7 | Train/Test Split — stratified |
-| 8 | Baseline — Logistic Regression (class-weighted) |
-| 8b | Logistic Regression + SMOTE |
-| 9 | Random Forest (class-weighted) |
-| 9b | XGBoost (`scale_pos_weight` tuned) |
-| 10 | Autoencoder Anomaly Detection — unsupervised |
-| 11 | Model Evaluation — Precision, Recall, F1, ROC-AUC, PR-AUC |
-| 12 | Business-Driven Threshold Selection |
-| 13 | Feature Importance |
-| 14 | Business Impact Summary |
-| 15 | Business Recommendations & Limitations |
+- [Evaluation metrics JSON](outputs/metrics.json)
+- [Validation PR curves](outputs/pr_curves.png)
+- [Untouched test confusion matrix](outputs/confusion_matrix.png)
+- [SHAP summary plot](outputs/shap_summary.png)
+- [SHAP global importance](outputs/shap_global_importance.png)
+- [Explainability summary](outputs/explainability.json)
+- [Regenerated analysis notebook](Fraud_Detection_Analysis.ipynb)
 
-## Key Results
+The metrics file records split counts, validation model comparison, the validation-selected threshold, and final untouched-test results. Results are regenerated automatically when the pipeline, data, dependencies or notebook generator changes.
 
-**Model comparison (30% stratified holdout)**
+## Run locally
 
-| Model | Precision | Recall | F1 | ROC-AUC | PR-AUC |
-|---|---|---|---|---|---|
-| Logistic Regression (class-weighted) | 29.4% | 91.9% | 0.445 | 0.986 | 0.859 |
-| Logistic Regression + SMOTE | 27.0% | 91.2% | 0.417 | 0.985 | 0.850 |
-| **Random Forest** | **95.9%** | 79.1% | **0.867** | 0.982 | **0.885** |
-| XGBoost | 96.8% | 81.8% | 0.886 | 0.985 | 0.884 |
-| Autoencoder (unsupervised) | 43.6% | 81.1% | 0.567 | — | — |
-
-> **PR-AUC (Precision-Recall AUC), not accuracy, is the primary metric** — with this level of imbalance, a model predicting "no fraud" for everything scores ~99% accuracy while catching nothing. Random Forest wins on PR-AUC; class-weighted logistic regression alone catches more fraud (92% recall) but at the cost of far more false alarms (only 29% precision) — a real precision/recall tradeoff, not a clear-cut winner, which is exactly why the notebook builds an explicit business-driven threshold rather than defaulting to 0.5.
-
-**Exploratory threshold diagnostic (not independent validation):** the threshold of 0.116 produces **85.1% precision and 85.1% recall** on the same holdout used to select the threshold. These figures are descriptive only, not an unbiased estimate of a future operating point.
-
-**No verified savings claim:** the dataset contains transaction amounts, but no chargeback, recovery or intervention outcomes. Flagged transaction value must not be presented as money saved.
-
-**Top fraud indicators:** `V14`, `V10`, `V17`, and `V4` (anonymized PCA components) are the strongest predictors — consistent with published research on this dataset.
-
-**The autoencoder's role:** trained *only* on legitimate transactions, with no fraud labels at all, it still catches 81% of fraud by flagging unusual transaction patterns — useful as a complementary signal for fraud types the supervised models haven't seen before.
-
-
-## How to Run
-
-### Notebook
 ```bash
-git clone https://github.com/NurMithu/fraud-detection-imbalanced-classification.git
-cd fraud-detection-imbalanced-classification
-python -m venv .venv && source .venv/bin/activate
+git clone https://github.com/NurMithu/fraud-detection.git
+cd fraud-detection
+python -m venv .venv
 pip install -r requirements.txt
-jupyter notebook Fraud_Detection_Analysis.ipynb
-```
-
-### Live Dashboard
-```bash
-pip install -r requirements.txt
+python pipeline.py
+python generate_notebook.py
 streamlit run app.py
 ```
 
+## Explainability
 
-## Tech Stack
+SHAP TreeExplainer is run on a reproducible sample from the held-out test set after model selection. The summary plot shows the direction and magnitude of each feature's contribution to model output; the global importance plot ranks mean absolute SHAP values.
 
-`pandas` · `numpy` · `scikit-learn` · `xgboost` · `imbalanced-learn` (SMOTE) · `matplotlib` · `seaborn` · `plotly` · `streamlit` · `Jupyter`
+These are model associations, not causal effects. Because V1-V28 are anonymized PCA components, their effects cannot be translated to original transaction characteristics. If a non-tree model is selected, the pipeline reports coefficient magnitudes rather than claiming to have generated tree SHAP values.
 
-## Business Recommendations (Summary)
+## Limitations
 
-- **Do not treat the current scores as deployment validation.** The same holdout is used for model selection and threshold selection, and amount scaling is fitted before the split. A rigorous next version must use train/validation/test partitions, fit preprocessing on training data only, choose the model and threshold on validation data, and report once on an untouched test set.
-- **Run the autoencoder as a parallel, complementary signal** — it catches anomalies without needing labeled fraud examples, useful as fraud patterns evolve.
-- **Monitor PR-AUC, not accuracy**, once deployed — accuracy stays high even if the model catches almost no fraud.
-- **Revisit the threshold periodically** as fraud patterns and business cost tolerances shift.
+- The repository sample has a different fraud prevalence from the original population.
+- The anonymized PCA features limit business interpretation.
+- Offline evaluation does not establish production performance, latency, stability, or operational suitability.
+- No avoided-loss or savings estimate is reported because verified chargeback, recovery and intervention outcomes are not available.
+- The selected threshold is a validation-based diagnostic, not a production decision. Real deployment requires cost information, human review, drift monitoring and prospective evaluation.
 
-Full detail in Module 15 of the notebook.
+## Stack
 
-## Limitations & Future Work
+Python, pandas, NumPy, scikit-learn, imbalanced-learn, XGBoost, SHAP, Matplotlib, Seaborn, Plotly and Streamlit.
 
-- This build uses a 50,000-row sample for file-size reasons (all 492 real fraud cases included); the full 284,807-row dataset (true ~0.17% fraud rate) is publicly available for a full-scale run with the same code.
-- No hyperparameter search was run — parameters used are reasonable defaults, not tuned.
-- The autoencoder here is a lightweight MLP-based bottleneck network for dependency-footprint reasons; a deeper autoencoder (TensorFlow/Keras) is a natural upgrade for production.
-- A live system needs a feedback loop — confirmed outcomes should periodically retrain the model, since fraud patterns evolve.
-- `V1`-`V28` being anonymized limits feature-level business storytelling; a production system on raw features would allow more actionable insight.
-
-## License
-
-This project is licensed under the [MIT License](LICENSE).
-
----
-
-*Built as an end-to-end analytics case study — from a genuinely hard, realistic imbalanced-classification problem to a validated, business-ready fraud detection system with a live interactive demo.*
+MIT License.
