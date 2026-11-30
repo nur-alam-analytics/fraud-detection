@@ -251,12 +251,7 @@ with tab_flagged:
 
 # ---------------------------------------------------------------------------
 with tab_reco:
-    avg_fraud_amount = df.loc[df["Class"] == 1, "Amount"].mean()
-    n_fraud_test = int(m["y_test"].sum())
-    caught = int(round(recall_at_thr * n_fraud_test))
-    estimated_savings = caught * avg_fraud_amount
-
-    st.markdown("#### Business recommendations")
+    st.markdown("#### Evaluation notes")
     st.markdown(
         f"""
 - **Treat the selected operating point as exploratory, not deployment-ready.**
