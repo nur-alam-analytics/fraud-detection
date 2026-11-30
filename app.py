@@ -155,7 +155,8 @@ precision_at_thr = precision_score(m["y_test"], preds_at_thr, zero_division=0)
 recall_at_thr = recall_score(m["y_test"], preds_at_thr, zero_division=0)
 
 st.title("Credit Card Fraud Detection Dashboard")
-st.subheader(f"Live Model — Best: {m['best_name']}")
+st.subheader(f"Exploratory holdout comparison · top PR-AUC: {m['best_name']}")
+st.warning("Methodology caveat: preprocessing is fitted before the split, model selection uses holdout PR-AUC, and the threshold slider reports metrics on that same holdout. Treat this as an interactive learning demo, not independent model validation or a deployable fraud system. A rigorous evaluation needs train/validation/test separation and train-only preprocessing.")
 
 k1, k2, k3, k4 = st.columns(4)
 k1.metric("Fraud Rate in Data", f"{fraud_rate:.2%}")
@@ -198,7 +199,7 @@ with tab_overview:
 
 # ---------------------------------------------------------------------------
 with tab_models:
-    st.markdown("#### All models trained live on this data (holdout test set)")
+    st.markdown("#### Exploratory model comparison on the holdout (also used for model selection)")
     comp_rows = []
     for name, (_, probs, metrics) in m["all_results"].items():
         row = dict(metrics)
@@ -258,16 +259,14 @@ with tab_reco:
     st.markdown("#### Business recommendations")
     st.markdown(
         f"""
-- **Deploy {m['best_name']} at a business-chosen threshold**, not the default
-  0.5 — at the current threshold ({threshold:.2f}), the model catches
+- **Treat the selected operating point as exploratory, not deployment-ready.**
+  At the current threshold ({threshold:.2f}), the model catches
   **{recall_at_thr:.0%}** of fraud with **{precision_at_thr:.0%}** precision,
   meaning roughly **{'1 in ' + str(round(1/precision_at_thr)) if precision_at_thr > 0 else 'few'}** flagged
   transactions is a false alarm.
-- **Estimated fraud caught on this test set: ~€{estimated_savings:,.0f}** —
-  use the threshold slider above to see the precision/recall tradeoff and
-  choose the operating point that matches your actual cost of a missed fraud
-  vs. a false alarm.
-- **Monitor PR-AUC, not accuracy**, once deployed — accuracy stays high even
+- **Do not interpret flagged transaction amounts as avoided losses.** The dataset
+  contains no verified chargeback, recovery or intervention outcomes.
+- **If developed further, monitor PR-AUC rather than accuracy** — accuracy stays high even
   if the model catches almost no fraud, because legitimate transactions vastly
   outnumber fraud.
 - **Revisit the threshold periodically** as fraud patterns and business
