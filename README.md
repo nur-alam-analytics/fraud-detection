@@ -5,7 +5,7 @@
 [![XGBoost](https://img.shields.io/badge/XGBoost-classification-006ACC)](https://xgboost.readthedocs.io)
 [![Streamlit](https://img.shields.io/badge/Streamlit-evaluation%20dashboard-FF4B4B?logo=streamlit)](https://fraud-detection-ywooiuryujcxw7q2ss5hsy.streamlit.app/)
 
-An end-to-end imbalanced classification case study using a reproducible train/validation/test protocol. The project compares class-weighted Logistic Regression, Logistic Regression with SMOTE, Random Forest and XGBoost, then explains the selected tree model with SHAP.
+An end-to-end imbalanced classification case study using a reproducible train/validation/test protocol. The project compares class-weighted Logistic Regression, Logistic Regression with SMOTE, Random Forest and XGBoost, then explains the selected model with SHAP, using TreeExplainer for tree models or LinearExplainer for linear models.
 
 ## Live dashboard
 
@@ -59,7 +59,7 @@ streamlit run app.py
 
 ## Explainability
 
-SHAP TreeExplainer is run on a reproducible sample from the held-out test set after model selection. The summary plot shows the direction and magnitude of each feature's contribution to model output; the global importance plot ranks mean absolute SHAP values.
+SHAP is run on a reproducible sample from the held-out test set after model selection. The explainer is selected to match the fitted model: TreeExplainer for tree models and LinearExplainer for linear models. The summary plot shows the direction and magnitude of each feature's contribution to model output; the global importance plot ranks mean absolute SHAP values.
 
 These are model associations, not causal effects. Because V1-V28 are anonymized PCA components, their effects cannot be translated to original transaction characteristics. If a non-tree model is selected, the pipeline reports coefficient magnitudes rather than claiming to have generated tree SHAP values.
 
