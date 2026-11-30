@@ -1,0 +1,50 @@
+name: Rebuild fraud evaluation artifacts
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline.py"
+      - "generate_notebook.py"
+      - "requirements.txt"
+      - "data/**"
+      - ".github/workflows/rebuild-fraud-evaluation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fraud-evaluation-rebuild
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run leakage-safe evaluation
+        run: python pipeline.py
+      - name: Regenerate notebook
+        run: python generate_notebook.py
+      - name: Commit generated evidence
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add outputs/metrics.json outputs/*.png outputs/*.csv outputs/explainability.json Fraud_Detection_Analysis.ipynb
+          if git diff --cached --quiet; then
+            echo "No generated changes."
+          else
+            git commit -m "Regenerate leakage-safe fraud evaluation artifacts"
+            git push
+          fi
