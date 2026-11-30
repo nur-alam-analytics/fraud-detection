@@ -7,3 +7,4 @@ xgboost>=2.0
 imbalanced-learn>=0.12
 matplotlib>=3.9
 seaborn>=0.13
+shap>=0.46
