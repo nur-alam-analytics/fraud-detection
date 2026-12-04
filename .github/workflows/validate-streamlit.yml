@@ -1,0 +1,44 @@
+name: Validate Streamlit project
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check Python syntax
+        run: python -m compileall -q app.py pipeline.py
+      - name: Check deployment artifacts
+        run: |
+          test -s requirements.txt
+          test -s .streamlit/config.toml
+          test -s outputs/metrics.json
+          test -s outputs/validation_predictions.csv
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          required = ["app.py", "pipeline.py"]
+          missing = [p for p in required if not Path(p).is_file()]
+          if missing:
+              raise SystemExit(f"Missing required project files: {missing}")
+
+          with open("outputs/metrics.json", encoding="utf-8") as f:
+              metrics = json.load(f)
+          for key in ("protocol", "dataset", "selected_model", "final_test"):
+              if key not in metrics:
+                  raise SystemExit(f"metrics.json is missing required key: {key}")
+          print("Streamlit entrypoint and evaluation artifacts are present.")
+          PY
