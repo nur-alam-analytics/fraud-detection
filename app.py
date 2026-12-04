@@ -10,6 +10,7 @@ from sklearn.metrics import precision_score, recall_score, f1_score
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"outputs"
 st.set_page_config(page_title="Fraud Detection Evaluation",page_icon="🕵️",layout="wide")
+st.sidebar.caption("[Source code & methodology](https://github.com/nur-alam-analytics/fraud-detection)")
 
 @st.cache_data
 def load():
