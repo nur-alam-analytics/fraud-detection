@@ -48,7 +48,7 @@ The metrics file records split counts, validation model comparison, the validati
 ## Run locally
 
 ```bash
-git clone https://github.com/NurMithu/fraud-detection.git
+git clone https://github.com/nur-alam-analytics/fraud-detection.git
 cd fraud-detection
 python -m venv .venv
 pip install -r requirements.txt
