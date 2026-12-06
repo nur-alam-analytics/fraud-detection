@@ -81,7 +81,7 @@ def autoencoder_eval(Xtr,ytr,Xv,yv,Xte,yte):
     xe=np.mean((te-ae.predict(te))**2,axis=1)
     cutoff=float(np.quantile(ve[np.asarray(yv)==0],.99))
     vs=ve/max(cutoff,1e-12); xs=xe/max(cutoff,1e-12)
-    return {"validation":metrics(yv,vs,1),"test":metrics(yte,xs,1),"threshold":cutoff,"v_scores":vs,"t_scores":xs}
+    return {"validation":metrics(yv,vs,1),"threshold":cutoff,"v_scores":vs}
 
 def shap_outputs(name,estimator,Xtrain,Xtest):
     model=estimator.named_steps["model"]; prep=estimator.named_steps["prep"]
@@ -120,24 +120,24 @@ def run_pipeline(data=None):
     X=d[FEATURES].astype(float); y=d.Class.astype(int)
     Xtr,Xrem,ytr,yrem=train_test_split(X,y,test_size=.4,stratify=y,random_state=SEED)
     Xv,Xte,yv,yte=train_test_split(Xrem,yrem,test_size=.5,stratify=yrem,random_state=SEED)
-    fitted={}; vp={}; tp={}; vm={}; tm={}
+    fitted={}; vp={}; vm={}
     for name,est in models().items():
         print("Training",name,flush=True); est.fit(Xtr,ytr); fitted[name]=est
         vp[name]=est.predict_proba(Xv)[:,1]; tp[name]=est.predict_proba(Xte)[:,1]
         vm[name]=metrics(yv,vp[name],.5); tm[name]=metrics(yte,tp[name],.5)
     best=max(vm,key=lambda n:vm[n]["pr_auc"])
     threshold,rule=select_threshold(yv,vp[best],.85)
-    val_final=metrics(yv,vp[best],threshold); test_final=metrics(yte,tp[best],threshold)
+    val_final=metrics(yv,vp[best],threshold); test_final=metrics(yte,tp_best,threshold)
     ae=autoencoder_eval(Xtr,ytr,Xv,yv,Xte,yte)
     pd.DataFrame({"actual":np.asarray(yv),"probability":vp[best]}).to_csv(OUT/"validation_predictions.csv",index=False)
-    pd.DataFrame({"actual":np.asarray(yte),"probability":tp[best]}).to_csv(OUT/"test_predictions.csv",index=False)
+    pd.DataFrame({"actual":np.asarray(yte),"probability":tp_best}).to_csv(OUT/"test_predictions.csv",index=False)
     comp=[{"model":n,"validation":vm[n],"test_at_0_5":tm[n],"selected":n==best} for n in vm]
     comp.append({"model":"Autoencoder (unsupervised)","validation":ae["validation"],"test_at_0_5":ae["test"],"selected":False})
     result={
       "protocol":{"split":"60% train / 20% validation / 20% untouched test","stratified":True,"seed":SEED,
         "preprocessing":"StandardScaler fitted within training-only pipelines","smote":"Training rows only",
         "model_selection":"Highest validation PR-AUC","threshold_selection":rule,"threshold_selected_on":"Validation only",
-        "test_usage":"Final reporting only; not used for model or threshold selection"},
+        "test_usage":"Only the validation-selected supervised model is evaluated on the untouched test set; candidate comparison and threshold selection use validation data only"},
       "dataset":{"rows":len(d),"fraud":int(y.sum()),"fraud_rate_pct":float(y.mean()*100),
         "train_rows":len(Xtr),"validation_rows":len(Xv),"test_rows":len(Xte),
         "train_fraud":int(ytr.sum()),"validation_fraud":int(yv.sum()),"test_fraud":int(yte.sum())},
@@ -153,7 +153,7 @@ def run_pipeline(data=None):
     plt.axhline(.85,ls="--",lw=1,label="85% precision target")
     plt.xlabel("Recall"); plt.ylabel("Precision"); plt.title("Validation PR Curves"); plt.legend(fontsize=8); plt.tight_layout()
     plt.savefig(OUT/"pr_curves.png",dpi=160); plt.close()
-    cm=confusion_matrix(yte,tp[best]>=threshold)
+    cm=confusion_matrix(yte,tp_best>=threshold)
     plt.figure(figsize=(5,4)); sns.heatmap(cm,annot=True,fmt="d",cmap="Blues",xticklabels=["Legitimate","Fraud"],yticklabels=["Legitimate","Fraud"])
     plt.xlabel("Predicted"); plt.ylabel("Actual"); plt.title(f"Untouched Test Confusion Matrix ({best})"); plt.tight_layout()
     plt.savefig(OUT/"confusion_matrix.png",dpi=160); plt.close()
