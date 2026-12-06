@@ -54,7 +54,7 @@ st.plotly_chart(fig,use_container_width=True)
 st.subheader("Model comparison")
 rows=[]
 for z in m["model_comparison"]:
-    rows.append({"Model":z["model"],"Validation PR-AUC":z["validation"]["pr_auc"],"Test PR-AUC":z["test_at_0_5"]["pr_auc"],"Selected on validation":z["selected"]})
+    rows.append({"Model":z["model"],"Validation PR-AUC":z["validation"]["pr_auc"],"Selected on validation":z["selected"]})
 st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
 st.subheader("Explainability")
 e=m.get("explainability",{})
