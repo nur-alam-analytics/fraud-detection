@@ -43,7 +43,7 @@ The generated results are stored in:
 - [Explainability summary](outputs/explainability.json)
 - [Regenerated analysis notebook](Fraud_Detection_Analysis.ipynb)
 
-The metrics file records split counts, validation model comparison, the validation-selected threshold, and final untouched-test results. Results are regenerated automatically when the pipeline, data, dependencies or notebook generator changes.
+The metrics file records split counts, validation-only candidate comparison, the validation-selected threshold, and final untouched-test results for the selected supervised model only. Candidate test scores are deliberately not calculated or displayed. Results are regenerated automatically when the pipeline, data, dependencies or notebook generator changes.
 
 ## Run locally
 
