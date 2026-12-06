@@ -67,6 +67,7 @@ These are model associations, not causal effects. Because V1-V28 are anonymized 
 
 - The repository sample has a different fraud prevalence from the original population.
 - The anonymized PCA features limit business interpretation.
+- The train/validation/test split is random and stratified, not chronological. Because transaction time can matter in fraud detection, this evaluation does not establish performance on later transactions or under temporal drift; a chronological holdout and prospective monitoring are needed before operational use.
 - Offline evaluation does not establish production performance, latency, stability, or operational suitability.
 - No avoided-loss or savings estimate is reported because verified chargeback, recovery and intervention outcomes are not available.
 - The selected threshold is a validation-based diagnostic, not a production decision. Real deployment requires cost information, human review, drift monitoring and prospective evaluation.
