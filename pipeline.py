@@ -123,16 +123,18 @@ def run_pipeline(data=None):
     fitted={}; vp={}; vm={}
     for name,est in models().items():
         print("Training",name,flush=True); est.fit(Xtr,ytr); fitted[name]=est
-        vp[name]=est.predict_proba(Xv)[:,1]; tp[name]=est.predict_proba(Xte)[:,1]
-        vm[name]=metrics(yv,vp[name],.5); tm[name]=metrics(yte,tp[name],.5)
+        vp[name]=est.predict_proba(Xv)[:,1]
+        vm[name]=metrics(yv,vp[name],.5)
     best=max(vm,key=lambda n:vm[n]["pr_auc"])
+    # Evaluate only the validation-selected candidate on the untouched test set.
+    tp_best=fitted[best].predict_proba(Xte)[:,1]
     threshold,rule=select_threshold(yv,vp[best],.85)
     val_final=metrics(yv,vp[best],threshold); test_final=metrics(yte,tp_best,threshold)
     ae=autoencoder_eval(Xtr,ytr,Xv,yv,Xte,yte)
     pd.DataFrame({"actual":np.asarray(yv),"probability":vp[best]}).to_csv(OUT/"validation_predictions.csv",index=False)
     pd.DataFrame({"actual":np.asarray(yte),"probability":tp_best}).to_csv(OUT/"test_predictions.csv",index=False)
-    comp=[{"model":n,"validation":vm[n],"test_at_0_5":tm[n],"selected":n==best} for n in vm]
-    comp.append({"model":"Autoencoder (unsupervised)","validation":ae["validation"],"test_at_0_5":ae["test"],"selected":False})
+    comp=[{"model":n,"validation":vm[n],"selected":n==best} for n in vm]
+    comp.append({"model":"Autoencoder (unsupervised)","validation":ae["validation"],"selected":False})
     result={
       "protocol":{"split":"60% train / 20% validation / 20% untouched test","stratified":True,"seed":SEED,
         "preprocessing":"StandardScaler fitted within training-only pipelines","smote":"Training rows only",
